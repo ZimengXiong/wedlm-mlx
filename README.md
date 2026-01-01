@@ -13,14 +13,24 @@ WeDLM introduces a novel approach to language model decoding that combines diffu
 
 ## Installation
 
-```bash
-# Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate
+This project uses [uv](https://github.com/astral-sh/uv) for fast, reliable dependency management.
 
-# Install dependencies
-pip install mlx mlx-lm
+```bash
+# Install uv (if not already installed)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Clone the repository
+git clone https://github.com/zimengxiong/WeDLM-MLX.git
+cd WeDLM-MLX
+
+# Install dependencies (creates .venv automatically)
+uv sync
+
+# Activate environment
+source .venv/bin/activate
 ```
+
+**Note**: The `wedlm_mlx` package is included until the mlx-lm PR is merged. After that, it will use the official mlx-lm package.
 
 ## Models
 

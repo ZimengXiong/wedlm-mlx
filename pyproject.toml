@@ -1,0 +1,53 @@
+[project]
+name = "wedlm-mlx"
+version = "0.1.0"
+description = "MLX implementation of WeDLM (Window-based Efficient Diffusion Language Model) for Apple Silicon"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "zimengxiong" }
+]
+keywords = ["mlx", "llm", "diffusion", "wedlm", "apple-silicon"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    "mlx>=0.20.0",
+    "mlx-lm>=0.19.0",
+    "numpy>=1.24.0",
+    "huggingface-hub>=0.20.0",
+    "transformers>=4.40.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "torch>=2.0.0",
+    "accelerate>=0.20.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/zimengxiong/WeDLM-MLX"
+Repository = "https://github.com/zimengxiong/WeDLM-MLX"
+Documentation = "https://github.com/zimengxiong/WeDLM-MLX#readme"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=7.0.0",
+    "torch>=2.0.0",
+    "accelerate>=0.20.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["wedlm_mlx"]
