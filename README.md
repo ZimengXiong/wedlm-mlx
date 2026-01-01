@@ -1,0 +1,88 @@
+# WeDLM-MLX
+
+MLX implementation of [WeDLM (Window-based Efficient Diffusion Language Model)](https://arxiv.org/abs/2512.22737) for Apple Silicon.
+
+WeDLM introduces a novel approach to language model decoding that combines diffusion-style parallel generation with topological reordering for efficient inference.
+
+## Features
+
+- **Entropy-based parallel decoding**: Multiple tokens generated simultaneously based on prediction confidence
+- **Topological reordering**: Non-mask tokens moved to physical prefix of KV cache while preserving logical positions via RoPE
+- **Optimized for Apple Silicon**: Native MLX implementation with Metal acceleration
+- **Multiple quantization options**: 4-bit, 8-bit, and fp16 variants
+
+## Installation
+
+```bash
+# Create virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Install dependencies
+pip install mlx mlx-lm
+```
+
+## Models
+
+| Model | HuggingFace | Size |
+|-------|-------------|------|
+| WeDLM-8B-Instruct-MLX-4bit | [zimengxiong/WeDLM-8B-Instruct-MLX-4bit](https://huggingface.co/zimengxiong/WeDLM-8B-Instruct-MLX-4bit) | ~4.3 GB |
+| WeDLM-8B-Instruct-MLX-8bit | [zimengxiong/WeDLM-8B-Instruct-MLX-8bit](https://huggingface.co/zimengxiong/WeDLM-8B-Instruct-MLX-8bit) | ~8.1 GB |
+| WeDLM-8B-Instruct-MLX | [zimengxiong/WeDLM-8B-Instruct-MLX](https://huggingface.co/zimengxiong/WeDLM-8B-Instruct-MLX) | ~15.2 GB |
+
+## Usage
+
+### Chat Interface
+
+```bash
+# Default (4-bit)
+python chat.py
+
+# Specify quantization
+python chat.py --model 4bit
+python chat.py --model 8bit
+python chat.py --model fp16
+```
+
+### Programmatic Usage
+
+```python
+from mlx_lm import load, generate
+
+model, tokenizer = load("zimengxiong/WeDLM-8B-Instruct-MLX-4bit")
+response = generate(model, tokenizer, prompt="What is machine learning?", max_tokens=256)
+print(response)
+```
+
+## Benchmark
+
+```bash
+python benchmark_wedlm.py
+```
+
+Example performance on Apple Silicon:
+- **TTFT**: ~185ms
+- **Decode**: ~30-95 tok/s (varies by quantization)
+
+## Architecture
+
+The MLX port preserves WeDLM's core innovations:
+
+1. **Window-based decoding**: Fixed-size window (16-32 tokens) processed in parallel per forward pass
+2. **Entropy-based selection**: Positions filled based on model confidence (low entropy = high confidence)
+3. **Topological reordering**: Physical KV cache layout optimized while logical positions maintained via explicit RoPE indices
+
+## Citation
+
+```bibtex
+@article{wedlm2024,
+  title={WeDLM: Window-based Efficient Diffusion Language Model with Topological Reordering},
+  author={Tencent AI Lab},
+  journal={arXiv preprint arXiv:2512.22737},
+  year={2024}
+}
+```
+
+## License
+
+This project follows the license of the original WeDLM model and mlx-lm library.
