@@ -56,13 +56,32 @@ print(response)
 
 ## Benchmark
 
+### MLX vs PyTorch MPS Performance
+
+Benchmark comparing MLX and PyTorch MPS backends on WeDLM-8B-Instruct (256 tokens generated, Apple Silicon):
+
+| Backend | Precision | Throughput | vs PyTorch MPS |
+|---------|-----------|------------|----------------|
+| **MLX** | 4-bit | **60.9 tok/s** | **3.75x faster** |
+| **MLX** | 8-bit | 45.6 tok/s | 2.81x faster |
+| **MLX** | fp16 | 26.6 tok/s | 1.64x faster |
+| PyTorch MPS | fp16 | 16.2 tok/s | baseline |
+
+Run the benchmark yourself:
+
 ```bash
-python benchmark_wedlm.py
+# Full comparison (requires torch)
+python benchmark_comparison.py --max-tokens 256
+
+# MLX only
+python benchmark_comparison.py --max-tokens 256 --mlx-only
 ```
 
-Example performance on Apple Silicon:
-- **TTFT**: ~185ms
-- **Decode**: ~30-95 tok/s (varies by quantization)
+### Performance Notes
+
+- **TTFT**: ~185ms (time to first token)
+- **4-bit quantization** provides the best throughput with minimal quality loss
+- MLX's Metal optimization provides significant speedups over PyTorch MPS
 
 ## Architecture
 
