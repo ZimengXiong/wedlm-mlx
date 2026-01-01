@@ -26,6 +26,9 @@ class WeDLMKVCache:
         self.values: Optional[mx.array] = None
         self.offset: int = 0  # Logical offset (total tokens processed)
         self._physical_len: int = 0  # Actual cache length
+        # Window K/V storage for WeDLM decode (eliminates second forward pass)
+        self.window_keys: Optional[mx.array] = None
+        self.window_values: Optional[mx.array] = None
 
     def __len__(self) -> int:
         """Return the physical length of the cache."""
@@ -183,6 +186,53 @@ class WeDLMKVCache:
             mask = mask & (linds < rinds + window_size)
 
         return mask
+
+    def store_window_kv(self, keys: mx.array, values: mx.array) -> None:
+        """
+        Store window K/V during WeDLM decode (no cache update yet).
+
+        Args:
+            keys: Window keys [B, n_kv_heads, W, head_dim]
+            values: Window values [B, n_kv_heads, W, head_dim]
+        """
+        self.window_keys = keys
+        self.window_values = values
+
+    def extend_with_confirmed(self, confirmed_indices: List[int]) -> None:
+        """
+        Extend cache with confirmed tokens from stored window K/V.
+
+        This eliminates the need for a second forward pass - we just copy
+        the K/V that were computed during the window decode.
+
+        Args:
+            confirmed_indices: Indices of confirmed tokens in the window
+        """
+        if self.window_keys is None or len(confirmed_indices) == 0:
+            return
+
+        # Extract K/V for confirmed positions
+        indices = mx.array(confirmed_indices)
+        confirmed_keys = self.window_keys[..., indices, :]
+        confirmed_values = self.window_values[..., indices, :]
+
+        # Expand cache if needed
+        n_confirmed = len(confirmed_indices)
+        new_len = self._physical_len + n_confirmed
+
+        if self.keys is None or new_len > self.keys.shape[2]:
+            self._expand_cache(new_len, confirmed_keys.shape, confirmed_keys.dtype)
+
+        # Append confirmed K/V to cache
+        self.keys[..., self._physical_len : new_len, :] = confirmed_keys
+        self.values[..., self._physical_len : new_len, :] = confirmed_values
+
+        self._physical_len = new_len
+        self.offset = new_len
+
+        # Clear window storage
+        self.window_keys = None
+        self.window_values = None
 
 
 def make_wedlm_cache(model) -> List[WeDLMKVCache]:

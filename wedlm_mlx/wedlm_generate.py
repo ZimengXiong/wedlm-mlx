@@ -98,8 +98,6 @@ def _decode_step(
     return logits
 
 
-# Compile decode step for performance
-_compiled_decode_step = mx.compile(_decode_step)
 
 
 def wedlm_generate(
@@ -108,11 +106,12 @@ def wedlm_generate(
     prompt: str,
     max_tokens: int = 256,
     wedlm_window_size: int = 16,
-    temperature: float = 1.0,
+    temperature: float = 0.0,
     top_p: float = 1.0,
     top_k: int = 0,
-    entropy_threshold: Optional[float] = None,
-    pos_penalty_factor: float = 0.1,
+    entropy_threshold: Optional[float] = 0.6,
+    pos_penalty_factor: float = 0.02,
+    min_tokens_per_step: int = 1,
     stop_strings: Optional[List[str]] = None,
     verbose: bool = False,
 ) -> Generator[str, None, GenerationResult]:
@@ -121,6 +120,16 @@ def wedlm_generate(
 
     This generator yields text chunks as they are generated and returns
     a GenerationResult with statistics when complete.
+
+    Performance/Quality Trade-off:
+        Higher min_tokens_per_step = faster but lower quality.
+        The model fills multiple positions simultaneously, which can cause
+        repetition without iterative refinement.
+
+        Quality (default): w8/m1 - ~30 tok/s, best quality
+        Balanced: w8/m2 - ~45 tok/s, good quality
+        Fast: w16/m4 - ~55 tok/s, acceptable quality
+        Max speed: w32/m16 - ~180 tok/s, degraded quality
 
     Args:
         model: WeDLM model
@@ -133,6 +142,7 @@ def wedlm_generate(
         top_k: Top-k sampling parameter
         entropy_threshold: Threshold for entropy-based selection
         pos_penalty_factor: Position penalty for left-to-right bias
+        min_tokens_per_step: Minimum tokens per step (1=best quality, higher=faster)
         stop_strings: List of strings that stop generation
         verbose: Whether to print progress
 
@@ -155,10 +165,15 @@ def wedlm_generate(
     stop_token_ids = []
     if hasattr(tokenizer, "eos_token_id") and tokenizer.eos_token_id is not None:
         stop_token_ids.append(tokenizer.eos_token_id)
-    if hasattr(model.args, "mask_token_id"):
+
+    # Get mask token ID (WeDLM uses 151665 as the mask token)
+    mask_token_id = None
+    if hasattr(model.args, "mask_token_id") and model.args.mask_token_id is not None:
         mask_token_id = model.args.mask_token_id
-    else:
-        mask_token_id = getattr(tokenizer, "mask_token_id", 151643)
+    elif hasattr(tokenizer, "mask_token_id") and tokenizer.mask_token_id is not None:
+        mask_token_id = tokenizer.mask_token_id
+    if mask_token_id is None:
+        mask_token_id = 151665  # WeDLM mask token
 
     # Create decoder
     decoder = create_decoder(
@@ -169,6 +184,7 @@ def wedlm_generate(
         top_k=top_k,
         entropy_threshold=entropy_threshold,
         pos_penalty_factor=pos_penalty_factor,
+        min_tokens_per_step=min_tokens_per_step,
         stop_token_ids=stop_token_ids,
     )
 
@@ -196,21 +212,95 @@ def wedlm_generate(
     while not state.is_finished and state.total_generated < max_tokens:
         decode_steps += 1
 
-        # Prepare inputs
+        # ========== PAPER ALGORITHM STEP 1: Record state before forward ==========
+        # num_filled = number of filled tokens at START of this step
+        # These tokens' K/V will be computed with actual token values (correct!)
+        num_filled = state.num_filled
+        original_filled_positions = state.get_filled_positions()
+
+        # ========== PAPER ALGORITHM STEP 2: Prepare inputs (reorder) ==========
         tokens, mask, positions, physical_order = decoder.prepare_inputs(state)
 
-        # Forward pass (use compiled version for performance)
-        logits = _compiled_decode_step(model, tokens, cache, mask, positions)
+        # ========== PAPER ALGORITHM STEP 3: Forward pass ==========
+        logits = _decode_step(model, tokens, cache, mask, positions)
         mx.eval(logits)
 
-        # Process outputs
-        new_tokens = decoder.process_outputs(state, logits, physical_order)
+        # ========== PAPER ALGORITHM STEP 4: Commit CONTIGUOUS filled prefix ==========
+        # CRITICAL: We can only commit tokens at CONTIGUOUS logical positions from 0.
+        # This is because our cache appends K/V contiguously, and RoPE positions must match.
+        # Count how many tokens from position 0 are contiguously filled (not scattered)
+        num_contiguous_filled = 0
+        for i in range(len(state.window_tokens)):
+            if state.window_mask_flags[i]:  # First mask position
+                break
+            num_contiguous_filled += 1
 
-        if new_tokens:
-            all_generated_tokens.extend(new_tokens)
+        # Only commit the contiguous prefix
+        committed_tokens = []
+        if num_contiguous_filled > 0:
+            committed_tokens = state.window_tokens[:num_contiguous_filled]
+
+            # Check for stop tokens
+            for token in committed_tokens:
+                if token in decoder.stop_token_ids:
+                    state.is_finished = True
+                    state.finish_reason = "stop_token"
+                    break
+
+        # ========== PAPER ALGORITHM STEP 5: Extend cache (NO second forward pass!) ==========
+        # The contiguous filled tokens are at logical positions 0..num_contiguous_filled-1
+        # After reordering, they're at physical positions 0..num_contiguous_filled-1 (preserved order)
+        # Their K/V has RoPE for prefix_len+0, prefix_len+1, ... (contiguous!)
+        # So we can safely append to cache - RoPE positions match cache positions
+        if num_contiguous_filled > 0:
+            confirmed_physical = list(range(num_contiguous_filled))
+            for c in cache:
+                c.extend_with_confirmed(confirmed_physical)
+            mx.eval([c.keys for c in cache if c.keys is not None])
+
+        # ========== PAPER ALGORITHM STEP 6: Sample at mask positions ==========
+        # Sample at the ORIGINAL mask positions (before any window modification)
+        # The logits are for the original window, so use original mask positions
+        from .models.wedlm_mask import unreorder_logits
+        restored_logits = unreorder_logits(logits, physical_order)[0]
+
+        original_mask_positions = state.get_mask_positions()
+        if original_mask_positions and not state.is_finished:
+            mask_logits = restored_logits[mx.array(original_mask_positions)]
+            selected_positions, sampled_tokens, _ = decoder.sampler.process_mask_logits(
+                mask_logits, original_mask_positions
+            )
+
+            # Fill selected positions with sampled tokens
+            for pos, token in zip(selected_positions, sampled_tokens):
+                state.window_tokens[pos] = token
+                state.window_mask_flags[pos] = False
+
+                if token in decoder.stop_token_ids:
+                    state.is_finished = True
+                    state.finish_reason = "stop_token"
+
+        # ========== PAPER ALGORITHM STEP 7: Update window (prune committed, refill) ==========
+        if num_contiguous_filled > 0:
+            # Remove committed tokens (contiguous prefix from position 0)
+            state.window_tokens = state.window_tokens[num_contiguous_filled:]
+            state.window_mask_flags = state.window_mask_flags[num_contiguous_filled:]
+
+            # Append new masks to maintain window size
+            state.window_tokens.extend([decoder.mask_token_id] * num_contiguous_filled)
+            state.window_mask_flags.extend([True] * num_contiguous_filled)
+
+            # Update state counters
+            state.current_seq_len += num_contiguous_filled
+            state.total_generated += num_contiguous_filled
+            state.confirmed_tokens.extend(committed_tokens)
+
+        # ========== Output committed tokens ==========
+        if committed_tokens:
+            all_generated_tokens.extend(committed_tokens)
 
             # Decode and yield new text
-            new_text = tokenizer.decode(new_tokens)
+            new_text = tokenizer.decode(committed_tokens)
             output_text += new_text
             yield new_text
 
@@ -220,7 +310,6 @@ def wedlm_generate(
                     if stop_str in output_text:
                         state.is_finished = True
                         state.finish_reason = "stop_string"
-                        # Trim output at stop string
                         output_text = output_text[: output_text.find(stop_str)]
                         break
 
@@ -283,14 +372,11 @@ def wedlm_generate_sync(
     """
     generator = wedlm_generate(model, tokenizer, prompt, **kwargs)
 
-    # Consume generator
+    # Consume generator and capture return value
     result = None
-    for chunk in generator:
-        pass
-
-    # Get return value
     try:
-        next(generator)
+        while True:
+            next(generator)
     except StopIteration as e:
         result = e.value
 

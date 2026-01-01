@@ -214,7 +214,21 @@ class Attention(nn.Module):
 
         # Update and fetch from cache
         if cache is not None:
-            keys, values = cache.update_and_fetch(keys, values)
+            if positions is not None:
+                # WeDLM decode mode: store window K/V for later extraction
+                # This eliminates the need for a second forward pass!
+                window_keys = keys  # Save before concatenation
+                window_values = values
+                cache.store_window_kv(window_keys, window_values)
+
+                # Concatenate with cached K/V for attention
+                cached_keys, cached_values = cache.state
+                if cached_keys is not None:
+                    keys = mx.concatenate([cached_keys, keys], axis=2)
+                    values = mx.concatenate([cached_values, values], axis=2)
+            else:
+                # Standard prefill/decode: sequential append
+                keys, values = cache.update_and_fetch(keys, values)
 
         # Scaled dot-product attention
         output = scaled_dot_product_attention(

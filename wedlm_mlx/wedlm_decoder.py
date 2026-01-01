@@ -134,6 +134,105 @@ class WeDLMDecoder:
             state.current_seq_len,
         )
 
+    def commit_filled_prefix(
+        self,
+        state: WeDLMState,
+        num_filled: int,
+    ) -> List[int]:
+        """
+        Commit the filled prefix tokens and update state.
+
+        This should be called BEFORE sampling. The filled tokens are those
+        that were filled in PREVIOUS iterations, so their K/V is correct.
+
+        Args:
+            state: Current decoding state
+            num_filled: Number of filled tokens at start of this step
+
+        Returns:
+            List of committed token IDs
+        """
+        if num_filled == 0:
+            return []
+
+        # The filled tokens are at the prefix after reordering
+        # In the original window, these are at get_filled_positions()
+        filled_positions = state.get_filled_positions()
+        committed = [state.window_tokens[i] for i in filled_positions[:num_filled]]
+
+        # Check for stop tokens in committed sequence
+        for token in committed:
+            if token in self.stop_token_ids:
+                state.is_finished = True
+                state.finish_reason = "stop_token"
+                break
+
+        # Update state counters
+        state.current_seq_len += num_filled
+        state.total_generated += num_filled
+        state.confirmed_tokens.extend(committed)
+
+        # Remove committed tokens from window (shift left and add masks)
+        for pos in sorted(filled_positions[:num_filled], reverse=True):
+            state.window_tokens.pop(pos)
+            state.window_mask_flags.pop(pos)
+
+        # Append new masks to maintain window size
+        state.window_tokens.extend([self.mask_token_id] * num_filled)
+        state.window_mask_flags.extend([True] * num_filled)
+
+        return committed
+
+    def sample_and_fill(
+        self,
+        state: WeDLMState,
+        logits: mx.array,
+        physical_order: List[int],
+    ) -> None:
+        """
+        Sample tokens at mask positions and fill them.
+
+        This should be called AFTER commit_filled_prefix. The filled tokens
+        become the "filled prefix" for the NEXT iteration.
+
+        Args:
+            state: Current decoding state
+            logits: Model logits [1, window_size, vocab_size]
+            physical_order: Physical-to-logical mapping
+        """
+        if state.is_finished:
+            return
+
+        # Restore logits to logical order
+        logits = unreorder_logits(logits, physical_order)
+        logits = logits[0]  # Remove batch dimension: [window_size, vocab_size]
+
+        # Get current mask positions (after commit, window has shifted)
+        mask_positions = state.get_mask_positions()
+        if not mask_positions:
+            return
+
+        # Extract logits for mask positions
+        mask_logits = logits[mx.array(mask_positions)]
+
+        # Process with sampler
+        selected_positions, sampled_tokens, entropy = self.sampler.process_mask_logits(
+            mask_logits, mask_positions
+        )
+
+        if not selected_positions:
+            return
+
+        # Fill selected positions
+        for pos, token in zip(selected_positions, sampled_tokens):
+            state.window_tokens[pos] = token
+            state.window_mask_flags[pos] = False
+
+            # Check for stop token
+            if token in self.stop_token_ids:
+                state.is_finished = True
+                state.finish_reason = "stop_token"
+
     def process_outputs(
         self,
         state: WeDLMState,
@@ -142,6 +241,9 @@ class WeDLMDecoder:
     ) -> List[int]:
         """
         Process model outputs, fill positions, and update state.
+
+        DEPRECATED: Use commit_filled_prefix() and sample_and_fill() instead.
+        This method is kept for backward compatibility.
 
         Args:
             state: Current decoding state
@@ -292,7 +394,9 @@ def create_decoder(
     top_k: int = 0,
     entropy_threshold: Optional[float] = None,
     pos_penalty_factor: float = 0.1,
+    min_tokens_per_step: int = 1,
     stop_token_ids: Optional[List[int]] = None,
+    diversity_aware: bool = False,  # Paper doesn't use diversity filtering
 ) -> WeDLMDecoder:
     """Factory function to create a WeDLMDecoder with specified parameters."""
     sampler = create_sampler(
@@ -301,6 +405,8 @@ def create_decoder(
         top_k=top_k,
         entropy_threshold=entropy_threshold,
         pos_penalty_factor=pos_penalty_factor,
+        min_tokens_per_step=min_tokens_per_step,
+        diversity_aware=diversity_aware,
     )
     return WeDLMDecoder(
         mask_token_id=mask_token_id,

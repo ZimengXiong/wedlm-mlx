@@ -53,3 +53,19 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+
+# Internal development files
+internal/
+
+# Benchmark results
+*_results.json
+
+# Development scripts (not part of published package)
+benchmark_ar_comparison.py
+benchmark_comparison_warmup.py
+benchmark_gsm8k.py
+benchmark_wedlm.py
+chat_ar.py
+chat_bench.py
+chat_qwen_baseline.py
+chat_cool.py
