@@ -3,7 +3,8 @@
 
 import argparse
 import time
-from mlx_lm import load, stream_generate
+from wedlm_mlx import load
+from mlx_lm import stream_generate
 
 MODELS = {
     "4bit": "./wedlm-8b-mlx-4bit",

@@ -18,12 +18,12 @@ import mlx.core as mx
 # Test imports
 def test_imports():
     """Test that all WeDLM modules can be imported."""
-    from mlx_lm.models import wedlm
-    from mlx_lm.models import wedlm_cache
-    from mlx_lm.models import wedlm_mask
-    from mlx_lm import wedlm_sampler
-    from mlx_lm import wedlm_decoder
-    from mlx_lm import wedlm_generate
+    from wedlm_mlx.models import wedlm
+    from wedlm_mlx.models import wedlm_cache
+    from wedlm_mlx.models import wedlm_mask
+    from wedlm_mlx import wedlm_sampler
+    from wedlm_mlx import wedlm_decoder
+    from wedlm_mlx import wedlm_generate
 
     assert hasattr(wedlm, "Model")
     assert hasattr(wedlm, "ModelArgs")
@@ -35,7 +35,7 @@ def test_imports():
 
 def test_model_args():
     """Test ModelArgs dataclass."""
-    from mlx_lm.models.wedlm import ModelArgs
+    from wedlm_mlx.models.wedlm import ModelArgs
 
     args = ModelArgs(
         model_type="wedlm",
@@ -59,7 +59,7 @@ def test_model_args():
 
 def test_positional_rope():
     """Test PositionalRoPE with explicit positions."""
-    from mlx_lm.models.wedlm import PositionalRoPE
+    from wedlm_mlx.models.wedlm import PositionalRoPE
 
     rope = PositionalRoPE(dims=128, base=10000.0)
 
@@ -76,7 +76,7 @@ def test_positional_rope():
 
 def test_kv_cache():
     """Test WeDLMKVCache operations."""
-    from mlx_lm.models.wedlm_cache import WeDLMKVCache
+    from wedlm_mlx.models.wedlm_cache import WeDLMKVCache
 
     cache = WeDLMKVCache()
 
@@ -99,7 +99,7 @@ def test_kv_cache():
 
 def test_attention_mask():
     """Test WeDLM attention mask creation."""
-    from mlx_lm.models.wedlm_mask import create_wedlm_decode_mask, reorder_tokens_for_decode
+    from wedlm_mlx.models.wedlm_mask import create_wedlm_decode_mask, reorder_tokens_for_decode
 
     # Window with some filled, some masked positions
     window_tokens = [100, 151643, 200, 151643, 151643]  # 151643 = mask
@@ -120,7 +120,7 @@ def test_attention_mask():
 
 def test_sampler():
     """Test WeDLM entropy-based sampler."""
-    from mlx_lm.wedlm_sampler import WeDLMSampler, SamplingParams
+    from wedlm_mlx.wedlm_sampler import WeDLMSampler, SamplingParams
 
     params = SamplingParams(
         temperature=1.0,
@@ -147,7 +147,7 @@ def test_sampler():
 
 def test_decoder_state():
     """Test WeDLMDecoder state management."""
-    from mlx_lm.wedlm_decoder import create_decoder
+    from wedlm_mlx.wedlm_decoder import create_decoder
 
     decoder = create_decoder(
         mask_token_id=151643,
@@ -164,8 +164,8 @@ def test_decoder_state():
 
 def test_model_forward():
     """Test WeDLM model forward pass."""
-    from mlx_lm.models.wedlm import Model, ModelArgs
-    from mlx_lm.models.wedlm_cache import make_wedlm_cache
+    from wedlm_mlx.models.wedlm import Model, ModelArgs
+    from wedlm_mlx.models.wedlm_cache import make_wedlm_cache
 
     # Create small model for testing
     args = ModelArgs(

@@ -362,7 +362,7 @@ def main():
     args = parser.parse_args()
 
     # Load model
-    from mlx_lm import load
+    from . import load
 
     model, tokenizer = load(args.model)
 

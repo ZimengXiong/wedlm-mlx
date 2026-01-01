@@ -313,7 +313,7 @@ class WeDLMModel(nn.Module):
 
         # Create default causal mask if not provided
         if mask is None and cache[0] is not None:
-            from .base import create_attention_mask
+            from mlx_lm.models.base import create_attention_mask
             mask = create_attention_mask(h, cache[0])
 
         # Forward through layers

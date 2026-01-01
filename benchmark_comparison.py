@@ -27,7 +27,8 @@ def benchmark_mlx(model_path: str, prompts: list, max_tokens: int = 128, warmup:
     print("MLX Benchmark")
     print("="*60)
 
-    from mlx_lm import load, generate
+    from wedlm_mlx import load
+    from mlx_lm import generate
 
     print(f"Loading model from {model_path}...")
     model, tokenizer = load(model_path)
@@ -39,19 +40,14 @@ def benchmark_mlx(model_path: str, prompts: list, max_tokens: int = 128, warmup:
         messages = [{"role": "user", "content": prompt}]
         formatted = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
 
-        # Warmup
         for _ in range(warmup):
             _ = generate(model, tokenizer, prompt=formatted, max_tokens=16, verbose=False)
 
-        # Timed run
         start = time.perf_counter()
         response = generate(model, tokenizer, prompt=formatted, max_tokens=max_tokens, verbose=False)
         end = time.perf_counter()
 
-        # Clean response
         response = response.split("<|im_end|>")[0].strip()
-
-        # Count tokens
         output_tokens = len(tokenizer.encode(response))
         elapsed = end - start
         tok_per_sec = output_tokens / elapsed if elapsed > 0 else 0
@@ -111,7 +107,6 @@ def benchmark_pytorch_mps(model_path: str, prompts: list, max_tokens: int = 128,
         inputs = tokenizer(formatted, return_tensors="pt").to(device)
         input_len = inputs["input_ids"].shape[1]
 
-        # Warmup
         for _ in range(warmup):
             with torch.no_grad():
                 _ = model.generate(
@@ -121,10 +116,7 @@ def benchmark_pytorch_mps(model_path: str, prompts: list, max_tokens: int = 128,
                     pad_token_id=tokenizer.eos_token_id,
                 )
 
-        # Sync before timing
         torch.mps.synchronize()
-
-        # Timed run
         start = time.perf_counter()
         with torch.no_grad():
             outputs = model.generate(
@@ -200,7 +192,6 @@ def main():
         else:
             print(f"\nPyTorch model not found at {args.pytorch_model}")
 
-    # Summary
     print("\n" + "="*60)
     print("SUMMARY")
     print("="*60)

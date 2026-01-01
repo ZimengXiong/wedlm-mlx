@@ -5,7 +5,10 @@ from .wedlm_cache import WeDLMKVCache, make_wedlm_cache
 from .wedlm_mask import (
     create_wedlm_decode_mask,
     create_wedlm_prefill_mask,
-    get_wedlm_attention_bias,
+    compute_slot_mapping,
+    reorder_tokens_for_decode,
+    unreorder_logits,
+    WeDLMAttentionMask,
 )
 
 __all__ = [
@@ -15,5 +18,8 @@ __all__ = [
     "make_wedlm_cache",
     "create_wedlm_decode_mask",
     "create_wedlm_prefill_mask",
-    "get_wedlm_attention_bias",
+    "compute_slot_mapping",
+    "reorder_tokens_for_decode",
+    "unreorder_logits",
+    "WeDLMAttentionMask",
 ]
