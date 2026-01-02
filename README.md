@@ -54,45 +54,6 @@ python chat.py --model 8bit
 python chat.py --model fp16
 ```
 
-### Programmatic Usage
-
-```python
-from mlx_lm import load, generate
-
-model, tokenizer = load("zimengxiong/WeDLM-8B-Instruct-MLX-4bit")
-response = generate(model, tokenizer, prompt="What is machine learning?", max_tokens=256)
-print(response)
-```
-
-## Benchmark
-
-### MLX vs PyTorch MPS Performance
-
-Benchmark comparing MLX and PyTorch MPS backends on WeDLM-8B-Instruct (256 tokens generated, Apple Silicon):
-
-| Backend | Precision | Throughput | vs PyTorch MPS |
-|---------|-----------|------------|----------------|
-| **MLX** | 4-bit | **60.9 tok/s** | **3.75x faster** |
-| **MLX** | 8-bit | 45.6 tok/s | 2.81x faster |
-| **MLX** | fp16 | 26.6 tok/s | 1.64x faster |
-| PyTorch MPS | fp16 | 16.2 tok/s | baseline |
-
-Run the benchmark yourself:
-
-```bash
-# Full comparison (requires torch)
-python benchmark_comparison.py --max-tokens 256
-
-# MLX only
-python benchmark_comparison.py --max-tokens 256 --mlx-only
-```
-
-### Performance Notes
-
-- **TTFT**: ~185ms (time to first token)
-- **4-bit quantization** provides the best throughput with minimal quality loss
-- MLX's Metal optimization provides significant speedups over PyTorch MPS
-
 ## Architecture
 
 The MLX port preserves WeDLM's core innovations:
