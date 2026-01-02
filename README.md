@@ -4,16 +4,9 @@ MLX implementation of [WeDLM (Window-based Efficient Diffusion Language Model)](
 
 WeDLM introduces a novel approach to language model decoding that combines diffusion-style parallel generation with topological reordering for efficient inference.
 
-## Features
-
-- **Entropy-based parallel decoding**: Multiple tokens generated simultaneously based on prediction confidence
-- **Topological reordering**: Non-mask tokens moved to physical prefix of KV cache while preserving logical positions via RoPE
-- **Optimized for Apple Silicon**: Native MLX implementation with Metal acceleration
-- **Multiple quantization options**: 4-bit, 8-bit, and fp16 variants
-
 ## Installation
 
-This project uses [uv](https://github.com/astral-sh/uv) for fast, reliable dependency management.
+This project uses [uv](https://github.com/astral-sh/uv)
 
 ```bash
 # Install uv (if not already installed)
@@ -29,16 +22,6 @@ uv sync
 # Activate environment
 source .venv/bin/activate
 ```
-
-**Note**: The `wedlm_mlx` package is included until the mlx-lm PR is merged. After that, it will use the official mlx-lm package.
-
-## Models
-
-| Model | HuggingFace | Size |
-|-------|-------------|------|
-| WeDLM-8B-Instruct-MLX-4bit | [zimengxiong/WeDLM-8B-Instruct-MLX-4bit](https://huggingface.co/zimengxiong/WeDLM-8B-Instruct-MLX-4bit) | ~4.3 GB |
-| WeDLM-8B-Instruct-MLX-8bit | [zimengxiong/WeDLM-8B-Instruct-MLX-8bit](https://huggingface.co/zimengxiong/WeDLM-8B-Instruct-MLX-8bit) | ~8.1 GB |
-| WeDLM-8B-Instruct-MLX | [zimengxiong/WeDLM-8B-Instruct-MLX](https://huggingface.co/zimengxiong/WeDLM-8B-Instruct-MLX) | ~15.2 GB |
 
 ## Usage
 
@@ -56,7 +39,7 @@ python chat.py --model fp16
 
 ## Architecture
 
-The MLX port preserves WeDLM's core innovations:
+The preserves WeDLM's core innovations:
 
 1. **Window-based decoding**: Fixed-size window (16-32 tokens) processed in parallel per forward pass
 2. **Entropy-based selection**: Positions filled based on model confidence (low entropy = high confidence)
